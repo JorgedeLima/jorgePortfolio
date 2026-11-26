@@ -93,7 +93,16 @@
       pushing=(async function(){
         dirty=false; status('syncing','Syncing…');
         try{
-          if(version==null){ await pull(); }
+          if(version==null){
+            /* The first pull failed, so this copy was never compared with the
+               synced one. Compare now; never overwrite a newer copy. */
+            var R0=await pull();
+            if(newer(R0,current)){
+              current=R0; if(opts.onRemote) opts.onRemote(R0);
+              seal(R0).then(function(b){ try{ localStorage.setItem(opts.ls,b); }catch(x){} });
+              status('synced','Updated from another device'); return;
+            }
+          }
           var snap=current, blob=await seal(snap);
           var r=await rpc('vault_put',{p_id:opts.doc,p_token:token,p_blob:blob,p_version:version});
           if(r.ok){ version=r.version; status('synced','Synced'); return; }
