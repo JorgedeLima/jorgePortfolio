@@ -1,0 +1,29 @@
+# Keeps the Supabase project behind finances.html and jobtracker.html awake.
+# Free projects pause after about a week without activity. This calls the
+# vault_get RPC with a dummy token: it reads nothing (the token is refused),
+# but the request counts as activity. The key is the public publishable key
+# already shipped in vault.js.
+name: Keep vault awake
+
+on:
+  schedule:
+    - cron: '23 1 * * 1,4'   # Mon and Thu, 2:23 pm NZDT / 1:23 pm NZST
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping vault_get
+        run: |
+          code=$(curl -sS -o /tmp/out.json -w '%{http_code}' -X POST \
+            'https://ylowdgnkxqzuhxsicuzb.supabase.co/rest/v1/rpc/vault_get' \
+            -H 'apikey: sb_publishable_WVxsV8a39ES_96U83iiKZA_zkKrzRSt' \
+            -H 'Content-Type: application/json' \
+            -d '{"p_id":"finances","p_token":"keepalive"}' --retry 3 --retry-delay 20 || true)
+          echo "HTTP $code"; head -c 200 /tmp/out.json; echo
+          # 2xx means the database answered. Anything else: fail so it shows in Actions.
+          case "$code" in 2*) ;; *) exit 1 ;; esac
